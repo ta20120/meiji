@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>明治から昭和へ：文化の変遷</title>
+    <!-- Tailwind CSSの読み込み -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 日本語のフォント設定を優先 */
+        body {
+            font-family: 'Inter', "Helvetica Neue", "Arial", "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            background-color: #fdf2f8; /* Pink-50 */
+            padding-bottom: 8rem; /* フッター（解説カード）のためのスペースを確保 */
+        }
+        .section-header {
+            border-bottom: 4px solid;
+            display: inline-block;
+            padding-bottom: 4px;
+        }
+        .keyword-flow {
+            /* キーワードの色を濃いrose-700にして、コントラストを大幅に強化 */
+            font-weight: bold;
+            color: #be185d; /* rose-700 */
+            /* 解説機能を有効化するためのスタイル */
+            cursor: pointer;
+            text-decoration: underline;
+            text-underline-offset: 4px; /* 下線を少し離す */
+            text-decoration-thickness: 2px;
+            text-decoration-color: #fda4af; /* Rose-300 */
+        }
+        .quiz-option {
+            cursor: pointer;
+            transition: all 0.2s;
+            /* クイズの文字も大きく */
+            font-size: 1.125rem; /* text-lg */
+        }
+        .quiz-option:hover {
+            background-color: #ffe4e6; /* Rose-100 */
+        }
+        .correct-answer {
+            /* 正解は視認性を確保しつつピンク系のトーンを維持 */
+            background-color: #fce7f6; /* Fuchsia-100 (ほぼPink-100) */
+            border: 2px solid #ec4899; /* Pink-500 */
+        }
+
+        /* 解説カードのスタイル */
+        #explanation-card {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            /* 画面外に隠すための初期設定 */
+            transform: translateY(100%);
+            transition: transform 0.3s ease-out;
+            z-index: 100;
+        }
+        #explanation-card.show {
+            /* 画面内に表示 */
+            transform: translateY(0);
+        }
+    </style>
+    <script>
+        // キーワード解説データ
+        const KEYWORD_EXPLANATIONS = {
+            '文明開化': '西洋の技術や文化を積極的に取り入れ、社会の近代化を目指した明治初期の風潮。',
+            '国粋主義': '西洋化が進む中で、日本の伝統文化や精神を重視し、擁護しようとした思想。',
+            '言文一致': '話し言葉と書き言葉を統一しようとする運動。二葉亭四迷の『浮雲』が代表的。',
+            'フェノロサ': 'アメリカの哲学者で、岡倉天心と共に日本美術の価値を再評価し、保護に努めた人物。',
+            '学制頒布': '1872年に発布された最初の近代的学校制度。これにより、国民皆学を目指すことになった。',
+            '教育勅語': '1890年に発布された、国家主義的教育の基本方針。忠君愛国の思想を国民に植え付けた。',
+            '自然主義': '人間の自然な姿を、環境や遺伝に左右されるものとして客観的・写実的に描こうとした文学潮流。',
+            '大正デモクラシー': '大正期に高まった、民主主義的な政治や自由主義的な思想を求める運動・風潮。',
+            '民本主義': '吉野作造が唱えた、主権が天皇にあっても、政治の運用は国民の意向に基づいて行うべきという考え方。',
+            '天皇機関説': '美濃部達吉が唱えた、天皇は国家の最高機関の一つであり、主権は法人としての国家にあるという学説。',
+            '白樺派': '武者小路実篤、志賀直哉らが中心の文学派。個性の尊重、人道主義、理想主義を掲げた。',
+            '大衆化': '中間層（サラリーマン）の増加とメディアの発達により、文化や消費が特定層から一般庶民へと広がった現象。',
+            'ラジオ放送開始': '1925年に東京、大阪、名古屋で開始され、大衆への情報伝達の手段として定着した。',
+            '治安維持法': '国体（天皇制）や私有財産制度の変革を目的とする結社活動を厳しく取り締まった法律。昭和初期に強化された。',
+            '国民精神総動員': '日中戦争期、国民の生活全般を戦時体制下に置き、戦争協力のために精神面から統制する運動。',
+            '教育基本法': '1947年制定。戦後の教育の基本を示した法律で、平和的・民主的な国家・社会の形成者を目標とした。',
+            '三種の神器': '1950年代後半に普及した、白黒テレビ、電気洗濯機、電気冷蔵庫の家電製品の愛称。',
+            'テレビ普及': '1953年の放送開始後、高度経済成長期に急速に普及し、戦後のマスメディア文化の中心となった。',
+        };
+
+        // クイズ回答処理
+        function checkAnswer(questionId, selectedOption, correctAnswer) {
+            const options = document.querySelectorAll(`#q${questionId} .quiz-option`);
+            options.forEach(option => {
+                option.classList.remove('bg-red-200'); // 不正解の強調をリセット
+                option.classList.remove('correct-answer'); // 正解の強調をリセット
+                option.onclick = null; // クリックを無効化
+            });
+
+            const selectedElement = document.getElementById(selectedOption);
+
+            if (selectedOption === correctAnswer) {
+                selectedElement.classList.add('correct-answer');
+                selectedElement.innerHTML += ' <span class="font-bold text-pink-700">（正解！）</span>';
+            } else {
+                selectedElement.classList.add('bg-red-200');
+                selectedElement.innerHTML += ' <span class="font-bold text-red-700">（不正解）</span>';
+                document.getElementById(correctAnswer).classList.add('correct-answer');
+                document.getElementById(correctAnswer).innerHTML += ' <span class="font-bold text-pink-700">（こちらが正解）</span>';
+            }
+        }
+
+        // キーワード解説表示処理
+        function showExplanation(keyword) {
+            const card = document.getElementById('explanation-card');
+            const title = document.getElementById('explanation-title');
+            const content = document.getElementById('explanation-content');
+
+            const explanation = KEYWORD_EXPLANATIONS[keyword];
+
+            if (explanation) {
+                title.textContent = keyword;
+                content.textContent = explanation;
+                card.classList.add('show');
+            } else {
+                console.error('解説データが見つかりません:', keyword);
+                card.classList.remove('show');
+            }
+        }
+
+        // 解説カードを閉じる
+        function closeExplanation() {
+            document.getElementById('explanation-card').classList.remove('show');
+        }
+
+        // ページロード時にイベントリスナーを設定
+        window.onload = function() {
+            // 全てのキーワード要素にクリックイベントを設定
+            document.querySelectorAll('.keyword-flow').forEach(span => {
+                span.addEventListener('click', () => {
+                    // キーワードテキストを抽出
+                    const keyword = span.textContent.trim();
+                    showExplanation(keyword);
+                });
+            });
+
+            // キーワード解説カードのクローズボタンにイベントを設定
+            document.getElementById('close-explanation-btn').addEventListener('click', closeExplanation);
+        };
+    </script>
+</head>
+<body class="antialiased text-gray-900">
+
+    <div id="app" class="max-w-4xl mx-auto p-4 sm:p-6 lg:p-8">
+
+        <!-- ヘッダーセクション -->
+        <header class="bg-white shadow-xl rounded-xl p-6 mb-10 border-b-4 border-rose-600">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-rose-700 mb-2 text-center">
+                【共テ対策 決定版！】明治・大正・昭和 文化の変遷
+            </h1>
+            <p class="text-xl text-gray-700 border-l-4 border-rose-500 pl-4 italic font-bold">
+                〜 時代背景と連動する最重要キーワードを流れで暗記！ 〜
+            </p>
+        </header>
+
+        <!-- イントロダクション -->
+        <section class="mb-12 bg-rose-100 p-6 rounded-xl shadow-lg border-2 border-rose-400">
+            <h2 class="text-3xl font-extrabold mb-4 text-rose-700">全体像：出題のポイント</h2>
+            <p class="text-gray-900 leading-relaxed text-lg font-medium">
+                文化史は、政治・経済史との連動性が問われます。「〇〇という<span class="text-gray-800">時代背景</span>のもと、△△という<span class="text-gray-800">文化・思想</span>が生まれた」という因果関係を明確にすること。特に文学・思想の「流れ」は頻出です。
+            </p>
+        </section>
+
+        <!-- 1. 明治時代 (1868-1912) - 文明開化と西洋化 (ラベンダーピンク系) -->
+        <section class="mb-12 bg-fuchsia-50 p-6 rounded-xl shadow-xl border-l-8 border-fuchsia-600">
+            <h2 class="text-3xl font-bold text-fuchsia-700 mb-4 section-header border-fuchsia-700">
+                1. 明治時代 (1868-1912): 文明開化と伝統の確立
+            </h2>
+            <div class="md:flex md:space-x-6">
+                <div class="md:w-1/2">
+                    <h3 class="text-xl font-semibold mb-2 text-fuchsia-600">【背景】富国強兵と欧化主義からの<span class="keyword-flow">国粋主義</span>への転換</h3>
+                    <p class="mb-4 text-lg text-gray-900 font-medium">
+                        政府主導で西洋化（<span class="keyword-flow">文明開化</span>）が進みましたが、やがて伝統文化の価値を再認識する国粋主義が台頭し、文化は和洋折衷へと移行します。
+                    </p>
+
+                    <h4 class="font-bold mt-4 text-rose-600">最重要キーワード（文化・学問）</h4>
+                    <ul class="list-disc list-inside space-y-1 ml-4 text-lg text-gray-900 font-medium">
+                        <li>教育: <span class="keyword-flow">学制頒布</span>（1872）→国家主義的教育の強化（<span class="keyword-flow">教育勅語</span>, 1890）。</li>
+                        <li>思想: 福沢諭吉（『学問のすゝめ』）、中村正直（『西国立志編』）による個人主義・実学の導入。</li>
+                        <li>文学の流れ（超頻出）: <span class="keyword-flow">坪内逍遥</span>（『小説神髄』）<span class="keyword-flow">→二葉亭四迷（言文一致）→自然主義</span>（島崎藤村）→反自然主義（余裕派/耽美派）。
+                        </li>
+                        <li>美術: <span class="keyword-flow">フェノロサ</span>・岡倉天心による日本美術の再興。<span class="keyword-flow">東京美術学校設立</span>。</li>
+                    </ul>
+                </div>
+                <div class="md:w-1/2 mt-4 md:mt-0 bg-fuchsia-100 p-4 rounded-lg shadow-inner border border-fuchsia-300">
+                    <h4 class="font-extrabold text-fuchsia-600 mb-2">★共テ対策ポイント：二段階の文化</h4>
+                    <p class="text-lg text-gray-900 font-medium">
+                        明治は「<span class="keyword-flow">初期の欧化熱</span>」と「中後期の<span class="keyword-flow">国粋主義</span>」の二段階を意識！<br>
+                        文学の「<span class="keyword-flow">言文一致</span>」は、新しい近代文学の成立を支えた最重要ワードです。
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 大正時代 (1912-1926) - 大正デモクラシーと大衆文化 (ピンク系) -->
+        <section class="mb-12 bg-pink-50 p-6 rounded-xl shadow-xl border-l-8 border-pink-600">
+            <h2 class="text-3xl font-bold text-pink-800 mb-4 section-header border-pink-800">
+                2. 大正時代 (1912-1926): <span class="keyword-flow">大正デモクラシー</span>とモダン文化
+            </h2>
+            <div class="md:flex md:space-x-6">
+                <div class="md:w-1/2">
+                    <h3 class="text-xl font-semibold mb-2 text-pink-700">【背景】<span class="keyword-flow">大正デモクラシー</span>と市民社会の成熟</h3>
+                    <p class="mb-4 text-lg text-gray-900 font-medium">
+                        自由な気風が社会全体を覆い、都市に住む中間層（サラリーマン）が文化の主要な担い手となりました。文化はエリート層から<span class="keyword-flow">大衆化</span>へと拡散します。
+                    </p>
+
+                    <h4 class="font-bold mt-4 text-rose-600">最重要キーワード（思想・文化）</h4>
+                    <ul class="list-disc list-inside space-y-1 ml-4 text-lg text-gray-900 font-medium">
+                        <li>思想: <span class="keyword-flow">吉野作造（民本主義）</span>、<span class="keyword-flow">美濃部達吉（天皇機関説）</span>←政治史との連動問われる。</li>
+                        <li>文学: <span class="keyword-flow">白樺派</span>（武者小路実篤, 志賀直哉）の<span class="keyword-flow">人道主義</span>。プロレタリア文学（小林多喜二）が社会主義運動と連動。</li>
+                        <li>都市文化: <span class="keyword-flow">モボ・モガ</span>、カフェー。西洋風の<span class="keyword-flow">消費文化</span>が誕生。</li>
+                        <li>メディア: <span class="keyword-flow">ラジオ放送開始</span>（1925年）。雑誌・新聞を通じた情報普及。</li>
+                    </ul>
+                </div>
+                <div class="md:w-1/2 mt-4 md:mt-0 bg-pink-100 p-4 rounded-lg shadow-inner border border-pink-300">
+                    <h4 class="font-extrabold text-pink-700 mb-2">★共テ対策ポイント：文化の担い手の変化</h4>
+                    <p class="text-lg text-gray-900 font-medium">
+                        文化が「<span class="keyword-flow">大衆化</span>」したことが最大の特徴です。第一次大戦景気を背景に、都市に消費を楽しむ中間層が出現し、文化の中心が彼らに移ったという流れを完璧に理解しましょう。
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 昭和時代 (1926-1989) - 戦争と復興、大衆社会の確立 (ローズ系) -->
+        <section class="mb-12 bg-rose-50 p-6 rounded-xl shadow-xl border-l-8 border-rose-600">
+            <h2 class="text-3xl font-bold text-rose-800 mb-4 section-header border-rose-800">
+                3. 昭和時代 (1926-1989): 戦争による断絶と大衆社会の確立
+            </h2>
+
+            <!-- 昭和初期・戦前 (1926-1945) -->
+            <div class="mb-8">
+                <h3 class="text-2xl font-semibold mb-3 text-rose-700 border-b pb-1">3-1. 昭和初期・戦前: 軍国主義と文化統制</h3>
+                <div class="md:flex md:space-x-6">
+                    <div class="md:w-1/2">
+                        <p class="mb-4 text-lg text-gray-900 font-medium">
+                            軍国主義と国家主義が急速に強まり、大正の自由な文化は厳しく弾圧されました。
+                        </p>
+                        <ul class="list-disc list-inside space-y-1 ml-4 text-lg text-gray-900 font-medium">
+                            <li>思想統制: <span class="keyword-flow">治安維持法</span>が強化され、自由主義的活動が弾圧される。</li>
+                            <li>生活: <span class="keyword-flow">国民精神総動員</span>運動。スローガン「ぜいたくは敵だ」。戦時体制へ。</li>
+                        </ul>
+                    </div>
+                    <div class="md:w-1/2 mt-4 md:mt-0 bg-rose-100 p-4 rounded-lg shadow-inner border border-rose-300">
+                        <h4 class="font-extrabold text-rose-700 mb-2">★共テ対策ポイント：文化の断絶</h4>
+                        <p class="text-lg text-gray-900 font-medium">
+                            戦争協力を促す文化（国策的な映画・文学）のみが許され、大正時代に発展した多様性は完全に失われました。
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 昭和中期・戦後 (1945-1989) -->
+            <div>
+                <h3 class="text-2xl font-semibold mb-3 text-rose-700 border-b pb-1">3-2. 昭和中期・戦後: 民主化と高度経済成長</h3>
+                <div class="md:flex md:space-x-6">
+                    <div class="md:w-1/2">
+                        <p class="mb-4 text-lg text-gray-900 font-medium">
+                            GHQによる民主化（<span class="keyword-flow">教育基本法</span>、日本国憲法）が基盤となり、<span class="keyword-flow">高度経済成長</span>が文化・生活を劇的に変化させました。
+                        </p>
+                        <ul class="list-disc list-inside space-y-1 ml-4 text-lg text-gray-900 font-medium">
+                            <li>生活革命: <span class="keyword-flow">三種の神器</span>（1950年代後半）→3C（1960年代後半）の普及。</li>
+                            <li>大衆文化: <span class="keyword-flow">テレビ普及</span>（1953年放送開始）が普及し、マスメディア文化が確立。</li>
+                            <li>文学: <span class="keyword-flow">戦後文学</span>（戦争体験）→<span class="keyword-flow">第三の新人</span>など、多様な表現が復活。</li>
+                        </ul>
+                    </div>
+                    <div class="md:w-1/2 mt-4 md:mt-0 bg-rose-100 p-4 rounded-lg shadow-inner border border-rose-300">
+                        <h4 class="font-extrabold text-rose-700 mb-2">★共テ対策ポイント：民主化と消費</h4>
+                        <p class="text-lg text-gray-900 font-medium">
+                            自由な言論と経済的な豊かさが結びつき、現代につながる「消費」を中心とした<span class="keyword-flow">大衆化</span>文化が成熟したことが最大のポイントです。
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- まとめと年表 (キーワード一覧) -->
+        <section class="bg-white p-6 rounded-xl shadow-2xl border-4 border-rose-500 mb-12">
+            <h2 class="text-3xl font-extrabold text-rose-700 mb-6 text-center">最終チェック！最重要キーワードと流れ</h2>
+            <p class="text-xl font-bold text-gray-700 mb-4 border-b pb-2">この15単語は必ずタップして確認！</p>
+            <div class="space-y-6">
+                
+                <div class="border-l-4 border-fuchsia-600 pl-4 bg-fuchsia-50 p-3 rounded-lg">
+                    <p class="text-xl font-bold text-fuchsia-700">明治 (1868-1912)</p>
+                    <p class="text-gray-900 ml-2 text-lg font-medium"><span class="keyword-flow">文明開化</span> → <span class="keyword-flow">国粋主義</span> / <span class="keyword-flow">言文一致</span>（二葉亭四迷）/ <span class="keyword-flow">自然主義</span> / <span class="keyword-flow">フェノロサ</span>（美術）</p>
+                </div>
+
+                <div class="border-l-4 border-pink-600 pl-4 bg-pink-50 p-3 rounded-lg">
+                    <p class="text-xl font-bold text-pink-700">大正 (1912-1926)</p>
+                    <p class="text-gray-900 ml-2 text-lg font-medium"><span class="keyword-flow">大正デモクラシー</span> / <span class="keyword-flow">民本主義</span>（吉野）/ <span class="keyword-flow">天皇機関説</span>（美濃部）/ <span class="keyword-flow">白樺派</span> / <span class="keyword-flow">大衆化</span> / <span class="keyword-flow">ラジオ放送開始</span></p>
+                </div>
+
+                <div class="border-l-4 border-rose-600 pl-4 bg-rose-50 p-3 rounded-lg">
+                    <p class="text-xl font-bold text-rose-700">昭和 (1926-1989)</p>
+                    <p class="text-gray-900 ml-2 text-lg font-medium">【戦前】<span class="keyword-flow">治安維持法</span> / <span class="keyword-flow">国民精神総動員</span> / 【戦後】<span class="keyword-flow">教育基本法</span> / <span class="keyword-flow">三種の神器</span> / <span class="keyword-flow">テレビ普及</span></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 確認問題（四択）セクション -->
+        <section class="bg-white p-6 rounded-xl shadow-2xl border-4 border-pink-500">
+            <h2 class="text-3xl font-extrabold text-pink-700 mb-6 text-center">確認問題（四択）で実力チェック！</h2>
+            <p class="text-gray-700 mb-4 text-lg">選択肢をタップ（クリック）すると正解・不正解が表示されます。</p>
+
+            <!-- Q1: 明治 文学の流れ -->
+            <div id="q1" class="mb-6 p-4 border rounded-lg shadow-md bg-white">
+                <p class="font-bold mb-3 text-xl text-gray-900">【Q1】明治初期の文学において、話し言葉を文章に持ち込む「新しい近代文学の成立」を決定づけた運動と、その代表的な提唱者の組み合わせとして正しいものはどれか。</p>
+                <div id="q1_a" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(1, 'q1_a', 'q1_c')">ア. 余裕派と夏目漱石</div>
+                <div id="q1_b" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(1, 'q1_b', 'q1_c')">イ. 自然主義と島崎藤村</div>
+                <div id="q1_c" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(1, 'q1_c', 'q1_c')">ウ. 言文一致と二葉亭四迷</div>
+                <div id="q1_d" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(1, 'q1_d', 'q1_c')">エ. 白樺派と武者小路実篤</div>
+            </div>
+
+            <!-- Q2: 大正 思想・政治 -->
+            <div id="q2" class="mb-6 p-4 border rounded-lg shadow-md bg-white">
+                <p class="font-bold mb-3 text-xl text-gray-900">【Q2】大正デモクラシー期に、当時の政治体制に対して大きな議論を巻き起こした憲法学説と、その提唱者の組み合わせとして正しいものはどれか。</p>
+                <div id="q2_a" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(2, 'q2_a', 'q2_b')">ア. 資本主義と吉野作造</div>
+                <div id="q2_b" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(2, 'q2_b', 'q2_b')">イ. 天皇機関説と美濃部達吉</div>
+                <div id="q2_c" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(2, 'q2_c', 'q2_b')">ウ. 民本主義と福沢諭吉</div>
+                <div id="q2_d" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(2, 'q2_d', 'q2_b')">エ. 擬洋風建築とジョサイア・コンドル</div>
+            </div>
+
+            <!-- Q3: 大正 文化の担い手 -->
+            <div id="q3" class="mb-6 p-4 border rounded-lg shadow-md bg-white">
+                <p class="font-bold mb-3 text-xl text-gray-900">【Q3】第一次世界大戦後の好景気と都市中間層の台頭を背景に、文化が一部のエリートから国民全体に広がった現象を示す言葉として最も適切なものはどれか。</p>
+                <div id="q3_a" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(3, 'q3_a', 'q3_d')">ア. 文明開化</div>
+                <div id="q3_b" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(3, 'q3_b', 'q3_d')">イ. 欧化主義</div>
+                <div id="q3_c" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(3, 'q3_c', 'q3_d')">ウ. 国粋主義</div>
+                <div id="q3_d" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(3, 'q3_d', 'q3_d')">エ. 大衆化</div>
+            </div>
+
+            <!-- Q4: 昭和 戦前 統制 -->
+            <div id="q4" class="mb-6 p-4 border rounded-lg shadow-md bg-white">
+                <p class="font-bold mb-3 text-xl text-gray-900">【Q4】昭和戦前・戦時下の文化統制と、それに伴う自由な思想・文学への弾圧を象徴し、体制維持に用いられた法律として最も適切なものはどれか。</p>
+                <div id="q4_a" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(4, 'q4_a', 'q4_b')">ア. 教育基本法</div>
+                <div id="q4_b" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(4, 'q4_b', 'q4_b')">イ. 治安維持法</div>
+                <div id="q4_c" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(4, 'q4_c', 'q4_b')">ウ. 学制</div>
+                <div id="q4_d" class="quiz-option p-2 mb-2 border rounded" onclick="checkAnswer(4, 'q4_d', 'q4_b')">エ. 地方改良運動</div>
+            </div>
+        </section>
+
+
+    </div>
+
+    <!-- キーワード解説カード (画面下部に固定) -->
+    <div id="explanation-card" class="bg-pink-100 text-gray-900 p-4 shadow-2xl rounded-t-xl max-w-4xl mx-auto border-t-4 border-rose-500">
+        <div class="flex justify-between items-start">
+            <div>
+                <h3 id="explanation-title" class="text-2xl font-extrabold mb-1 text-rose-700">キーワード</h3>
+                <p id="explanation-content" class="text-lg">ここに解説が表示されます。</p>
+            </div>
+            <button id="close-explanation-btn" class="text-rose-600 hover:text-rose-800 text-3xl leading-none font-light p-1">
+                &times;
+            </button>
+        </div>
+    </div>
+
+</body>
+</html>
